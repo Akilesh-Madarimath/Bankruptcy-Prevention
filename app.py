@@ -8,65 +8,323 @@ Original file is located at
 """
 
 import streamlit as st
-import pickle
-import numpy as np
 import pandas as pd
+import pickle
 
-# Load model
-with open("best_bankruptcy_model.pkl", "rb") as file:
-    model = pickle.load(file)
 
-# Load scaler
-with open("scaler.pkl", "rb") as file:
-    scaler = pickle.load(file)
+# ---------------------------------------------------------
+# Page Configuration
+# ---------------------------------------------------------
 
 st.set_page_config(
-    page_title="Bankruptcy Prediction System",
+    page_title="Bankruptcy Prevention Predictor",
     page_icon="🏦",
-    layout="centered"
+    layout="wide"
 )
 
-st.title("🏦 Bankruptcy Prediction System")
-st.markdown("### Predict whether a company is at risk of bankruptcy.")
-st.markdown("---")
 
-industrial_risk = st.selectbox("Industrial Risk", [0, 0.5, 1])
-management_risk = st.selectbox("Management Risk", [0, 0.5, 1])
-financial_flexibility = st.selectbox("Financial Flexibility", [0, 0.5, 1])
-credibility = st.selectbox("Credibility", [0, 0.5, 1])
-competitiveness = st.selectbox("Competitiveness", [0, 0.5, 1])
-operating_risk = st.selectbox("Operating Risk", [0, 0.5, 1])
+# ---------------------------------------------------------
+# Load Trained Model
+# ---------------------------------------------------------
 
-if st.button("Predict"):
+@st.cache_resource
+def load_model():
 
-    data = pd.DataFrame(
-        [[
-            industrial_risk,
-            management_risk,
-            financial_flexibility,
-            credibility,
-            competitiveness,
-            operating_risk
-        ]],
-        columns=[
-            "industrial_risk",
-            "management_risk",
-            "financial_flexibility",
-            "credibility",
-            "competitiveness",
-            "operating_risk"
-        ]
+    with open("best_bankruptcy_model.pkl", "rb") as file:
+        model = pickle.load(file)
+
+    return model
+
+
+model = load_model()
+
+
+# ---------------------------------------------------------
+# Title
+# ---------------------------------------------------------
+
+st.title("🏦 Bankruptcy Prevention Predictor")
+
+st.write(
+    "Predict whether a company is likely to be "
+    "Bankrupt or Non-Bankrupt based on six business factors."
+)
+
+st.divider()
+
+
+# ---------------------------------------------------------
+# Sidebar - Input Factors
+# ---------------------------------------------------------
+
+st.sidebar.header("📋 Company Risk Profile")
+
+st.sidebar.subheader("⚠️ Risk Factors")
+
+industrial_risk = st.sidebar.selectbox(
+    "Industrial Risk",
+    [0, 0.5, 1],
+    format_func=lambda x: f"{x} - {'Low' if x == 0 else 'Medium' if x == 0.5 else 'High'}"
+)
+
+management_risk = st.sidebar.selectbox(
+    "Management Risk",
+    [0, 0.5, 1],
+    format_func=lambda x: f"{x} - {'Low' if x == 0 else 'Medium' if x == 0.5 else 'High'}"
+)
+
+operating_risk = st.sidebar.selectbox(
+    "Operating Risk",
+    [0, 0.5, 1],
+    format_func=lambda x: f"{x} - {'Low' if x == 0 else 'Medium' if x == 0.5 else 'High'}"
+)
+
+
+st.sidebar.divider()
+
+st.sidebar.subheader("💪 Strength Factors")
+
+financial_flexibility = st.sidebar.selectbox(
+    "Financial Flexibility",
+    [0, 0.5, 1],
+    format_func=lambda x: f"{x} - {'Low' if x == 0 else 'Medium' if x == 0.5 else 'High'}"
+)
+
+credibility = st.sidebar.selectbox(
+    "Credibility",
+    [0, 0.5, 1],
+    format_func=lambda x: f"{x} - {'Low' if x == 0 else 'Medium' if x == 0.5 else 'High'}"
+)
+
+competitiveness = st.sidebar.selectbox(
+    "Competitiveness",
+    [0, 0.5, 1],
+    format_func=lambda x: f"{x} - {'Low' if x == 0 else 'Medium' if x == 0.5 else 'High'}"
+)
+
+
+st.sidebar.divider()
+
+st.sidebar.caption(
+    "0 = Low | 0.5 = Medium | 1 = High"
+)
+
+
+# ---------------------------------------------------------
+# Create Input DataFrame
+# ---------------------------------------------------------
+
+data = pd.DataFrame({
+    "industrial_risk": [industrial_risk],
+    "management_risk": [management_risk],
+    "financial_flexibility": [financial_flexibility],
+    "credibility": [credibility],
+    "competitiveness": [competitiveness],
+    "operating_risk": [operating_risk]
+})
+
+
+# ---------------------------------------------------------
+# Company Profile
+# ---------------------------------------------------------
+
+st.subheader("📊 Selected Company Profile")
+
+st.dataframe(
+    data,
+    use_container_width=True,
+    hide_index=True
+)
+
+
+# ---------------------------------------------------------
+# Risk and Strength Scores
+# ---------------------------------------------------------
+
+risk_score = (
+    industrial_risk +
+    management_risk +
+    operating_risk
+) / 3
+
+strength_score = (
+    financial_flexibility +
+    credibility +
+    competitiveness
+) / 3
+
+
+col1, col2, col3 = st.columns(3)
+
+with col1:
+    st.metric(
+        "⚠️ Average Risk",
+        f"{risk_score:.2f}"
     )
 
-    scaled_data = pd.DataFrame(
-        scaler.transform(data),
-        columns=data.columns
+with col2:
+    st.metric(
+        "💪 Average Strength",
+        f"{strength_score:.2f}"
     )
 
-    prediction = model.predict(scaled_data)
+with col3:
+    st.metric(
+        "📌 Features",
+        "6"
+    )
 
-    if prediction[0] == 1:
-        st.error("⚠️ Prediction: Bankruptcy")
+
+st.divider()
+
+
+# ---------------------------------------------------------
+# Prediction Button
+# ---------------------------------------------------------
+
+if st.button(
+    "🔮 Predict Bankruptcy Risk",
+    use_container_width=True
+):
+
+    # IMPORTANT:
+    # Do NOT scale the input here.
+    # The saved Logistic Regression model was trained
+    # using x_train directly.
+
+    prediction = model.predict(data)[0]
+
+
+    # -----------------------------------------------------
+    # Prediction Probability
+    # -----------------------------------------------------
+
+    if hasattr(model, "predict_proba"):
+
+        probabilities = model.predict_proba(data)[0]
+
+        bankruptcy_probability = probabilities[1] * 100
+
+        non_bankruptcy_probability = probabilities[0] * 100
+
     else:
-        st.success("✅ Prediction: Non-Bankruptcy")
+
+        bankruptcy_probability = 100 if prediction == 1 else 0
+
+        non_bankruptcy_probability = 100 if prediction == 0 else 0
+
+
+    # -----------------------------------------------------
+    # Display Prediction
+    # -----------------------------------------------------
+
+    st.subheader("🔮 Prediction Result")
+
+
+    if prediction == 1:
+
+        st.error(
+            f"⚠️ Bankruptcy Risk\n\n"
+            f"Bankruptcy Probability: "
+            f"{bankruptcy_probability:.2f}%"
+        )
+
+    else:
+
+        st.success(
+            f"✅ Non-Bankruptcy\n\n"
+            f"Bankruptcy Probability: "
+            f"{bankruptcy_probability:.2f}%"
+        )
+
+
+    # -----------------------------------------------------
+    # Probability
+    # -----------------------------------------------------
+
+    st.subheader("📈 Prediction Probability")
+
+
+    col1, col2 = st.columns(2)
+
+
+    with col1:
+
+        st.metric(
+            "Bankruptcy",
+            f"{bankruptcy_probability:.2f}%"
+        )
+
+        st.progress(
+            int(bankruptcy_probability)
+        )
+
+
+    with col2:
+
+        st.metric(
+            "Non-Bankruptcy",
+            f"{non_bankruptcy_probability:.2f}%"
+        )
+
+        st.progress(
+            int(non_bankruptcy_probability)
+        )
+
+
+    # -----------------------------------------------------
+    # Risk Interpretation
+    # -----------------------------------------------------
+
+    st.subheader("💡 Company Risk Interpretation")
+
+
+    if risk_score >= 0.67:
+
+        st.warning(
+            "The company has a relatively high average risk level."
+        )
+
+    elif risk_score >= 0.34:
+
+        st.info(
+            "The company has a moderate average risk level."
+        )
+
+    else:
+
+        st.success(
+            "The company has a relatively low average risk level."
+        )
+
+
+    if strength_score >= 0.67:
+
+        st.success(
+            "The company shows strong financial and business strength."
+        )
+
+    elif strength_score >= 0.34:
+
+        st.info(
+            "The company shows moderate financial and business strength."
+        )
+
+    else:
+
+        st.warning(
+            "The company shows relatively low financial and business strength."
+        )
+
+
+# ---------------------------------------------------------
+# Footer
+# ---------------------------------------------------------
+
+st.divider()
+
+st.caption(
+    "Bankruptcy Prevention Prediction System | "
+    "Machine Learning + Streamlit"
+)
 
